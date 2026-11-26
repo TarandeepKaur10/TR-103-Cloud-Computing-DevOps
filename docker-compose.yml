@@ -1,0 +1,26 @@
+name: eventsphere
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: eventsphere-db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: eventsphere
+      POSTGRES_USER: eventsphere_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    ports:
+      - "127.0.0.1:5432:5432"
+
+    volumes:
+      - eventsphere_pgdata:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eventsphere_user -d eventsphere"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  eventsphere_pgdata:
