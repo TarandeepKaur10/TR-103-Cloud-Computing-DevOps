@@ -7,11 +7,12 @@ It connects students, faculty, administrators, and clubs through one platform.
 
 ## Features
 
-- **User Authentication:** Secure login and registration with role-based access.
-- **Event Management:** Create, publish, and manage college events.
+- **User Authentication:** Secure registration and login with JWT authentication.
+- **Role-Based Access:** Separate permissions for students, faculty, coordinators, and administrators.
+- **Event Management:** Create, publish, update, and manage college events.
 - **Club Management:** Organize events through college clubs.
-- **Event Registration:** Allow students to register for events.
-- **QR-Based Attendance:** Simplify event attendance tracking.
+- **Event Registration:** Allow students to register for published events.
+- **QR-Based Attendance:** Scan QR codes to record and track attendance.
 - **E-Certificates:** Generate and download participation certificates.
 - **Event Gallery:** Upload and view event photographs.
 - **Admin Dashboard:** Monitor events, registrations, attendance, and certificates.
@@ -21,8 +22,8 @@ It connects students, faculty, administrators, and clubs through one platform.
 | Role | Responsibilities |
 |---|---|
 | Admin | Manage and monitor the platform |
-| Faculty | Manage events and related activities |
-| Coordinator | Manage assigned event activities |
+| Faculty | Manage their events and related activities |
+| Coordinator | Scan attendance and access attendance management |
 | Student | Explore events, register, and access certificates |
 
 ## Technology Stack
@@ -48,13 +49,20 @@ CAMPORA/
 │   │   ├── routes/
 │   │   ├── schemas/
 │   │   └── services/
-│   └── uploads/
+│   ├── uploads/
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   └── .env.example
 ├── frontend/
+│   ├── src/
+│   ├── Dockerfile
+│   ├── nginx.conf
+│   └── .dockerignore
 ├── database/
-├── nginx/
-├── scripts/
+│   └── schema.sql
 ├── docker-compose.yml
 ├── .env.example
+├── .gitignore
 └── README.md
 ```
 
@@ -62,10 +70,11 @@ CAMPORA/
 
 ### Prerequisites
 
-- Python
+- Python 3.13
 - Node.js and npm
 - Docker Desktop
 - Git
+- PostgreSQL 17
 
 ### 1. Clone the Repository
 
@@ -76,74 +85,99 @@ cd TR-103-Cloud-Computing-DevOps
 
 ### 2. Configure Environment Variables
 
-Create a `.env` file in the project root using `.env.example` as a reference.
+For local backend development:
 
-Add a secure PostgreSQL password.
-
-### 3. Start PostgreSQL
-
-```bash
-docker compose up -d db
+```powershell
+Copy-Item .\backend\.env.example .\backend\.env
 ```
 
-### 4. Start the Backend
+Update the database URL and JWT secret in `backend/.env`.
 
-```bash
-cd backend
-python -m venv .venv
+For Docker deployment, create `backend/.env.docker` using `backend/.env.example` as a template.
+
+Set the Docker database hostname to `db` instead of `localhost`, and configure a secure JWT secret.
+
+Never commit actual `.env` files or credentials.
+
+### 3. Database Setup
+
+CAMPORA uses PostgreSQL as its database.
+
+The database schema is available in:
+
+```text
+database/schema.sql
 ```
 
-Activate the virtual environment and install dependencies:
+The current Docker Compose configuration expects PostgreSQL to be provisioned separately and connected to the external Docker network `eventsphere_default`, with the database reachable using the hostname `db`.
+
+The current database container is named `campora-db`.
+
+### 4. Start the Application Using Docker
+
+Ensure the PostgreSQL container and external Docker network are already available.
+
+Build and start the application:
 
 ```bash
-pip install -r requirements.txt
+docker compose up -d --build
 ```
 
-Start FastAPI:
+Check running application containers:
 
 ```bash
-python -m uvicorn src.main:app --reload --port 8000
+docker compose ps
 ```
 
-API documentation:
-
-http://127.0.0.1:8000/docs
-
-### 5. Start the Frontend
-
-Open another terminal:
+View application logs:
 
 ```bash
-cd frontend
-npm install
-npm run dev
+docker compose logs -f
 ```
 
-Open the local frontend URL shown in the terminal.
+### 5. Access CAMPORA
+
+| Service | URL |
+|---|---|
+| Frontend | http://localhost |
+| Backend API | http://localhost:8000 |
+| API Documentation | http://localhost:8000/docs |
+| API Health Check | http://localhost:8000/api/health |
+
+Nginx serves the frontend and forwards API requests to the FastAPI backend.
 
 ## DevOps Implementation
 
-CAMPORA incorporates practical DevOps concepts:
+CAMPORA demonstrates practical DevOps concepts:
 
-- **Linux:** Command-line operations and shell scripting.
-- **Networking:** Understanding IP, DNS, ports, HTTP and HTTPS.
-- **Docker:** Containerized PostgreSQL database.
-- **Git and GitHub:** Source code management and collaboration.
-- **AWS:** Cloud deployment concepts involving EC2, S3 and IAM.
-- **Nginx:** Reverse proxy and web server concepts.
-- **CI/CD:** Foundation for automated build and deployment workflows.
+- **Git and GitHub:** Source code management and version control.
+- **Docker:** Containerization of the frontend and backend.
+- **Docker Compose:** Management of application containers.
+- **Nginx:** Web server and reverse proxy configuration.
+- **Networking:** Communication between containers using Docker networks.
+- **Linux:** Command-line and server administration concepts.
+- **Database Management:** PostgreSQL configuration and persistence.
 
-*Note: Cloud deployment and automated CI/CD are planned extensions unless separately configured.*
+### Planned DevOps Enhancements
+
+- Jenkins-based automated CI/CD pipeline.
+- AWS deployment using EC2, S3, and IAM.
+- Automated deployment and backup scripts.
+- HTTPS configuration and production monitoring.
+
+*Note: Jenkins CI/CD and AWS deployment are planned enhancements and are not currently configured.*
 
 ## Future Enhancements
 
-- AWS-based application deployment.
-- Automated CI/CD pipeline using Jenkins.
-- Email notifications and reminders.
+- Automated email notifications and reminders.
+- AWS-based cloud deployment.
+- Jenkins CI/CD automation.
 - Advanced analytics and reporting.
 - Improved mobile responsiveness.
 
 ## Project Information
 
-**Project Name:** CAMPORA  
-**Tagline:**
+**Project Name:** CAMPORA
+**Tagline:** Where Campus Life Comes Together.
+**Project Category:** College Event Management Platform
+**Repository:** https://github.com/TarandeepKaur10/TR-103-Cloud-Computing-DevOps.git

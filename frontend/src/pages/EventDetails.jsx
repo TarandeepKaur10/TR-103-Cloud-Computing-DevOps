@@ -50,7 +50,7 @@ function EventDetails() {
 
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/registrations/events/${eventId}`,
+        `/api/registrations/events/${eventId}`,
         {
           method: 'POST',
           headers: {

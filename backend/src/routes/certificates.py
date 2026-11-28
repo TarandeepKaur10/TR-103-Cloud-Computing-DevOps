@@ -1,8 +1,11 @@
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
-from sqlalchemy.exc import SQLAlchemyError
+import logging
+from io import BytesIO
+
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from src.database import get_db
 from src.models.certificate import Certificate
@@ -15,13 +18,15 @@ from src.services.auth import require_role
 from src.services.certificate_service import generate_certificate_pdf
 
 
-router = APIRouter(
-    prefix="/certificates",
-    tags=["Certificates"]
-)
+router = APIRouter(prefix="/certificates", tags=["Certificates"])
+
+logger = logging.getLogger(__name__)
 
 
-# GENERATE CERTIFICATES FOR AN EVENT
+# --------------------------------------------------
+# GENERATE CERTIFICATES FOR EVENT ATTENDEES
+# --------------------------------------------------
+
 @router.post(
     "/events/{event_id}/generate",
     response_model=list[CertificateResponse]
@@ -29,40 +34,27 @@ router = APIRouter(
 def generate_event_certificates(
     event_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(
-        require_role("admin", "faculty")
-    )
+    current_user: User = Depends(require_role("admin", "faculty"))
 ):
-    event = db.query(Event).filter(
-        Event.id == event_id
-    ).first()
+    event = db.query(Event).filter(Event.id == event_id).first()
 
-    if event is None:
+    if not event:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Event not found."
         )
 
-    if (
-        current_user.role == "faculty"
-        and event.created_by != current_user.id
-    ):
+    if current_user.role == "faculty" and event.created_by != current_user.id:
         raise HTTPException(
-            status_code=403,
+            status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only generate certificates for your own events."
         )
 
     try:
         attendees = (
             db.query(Registration, User)
-            .join(
-                Attendance,
-                Attendance.registration_id == Registration.id
-            )
-            .join(
-                User,
-                User.id == Registration.user_id
-            )
+            .join(Attendance, Attendance.registration_id == Registration.id)
+            .join(User, User.id == Registration.user_id)
             .filter(
                 Registration.event_id == event_id,
                 Registration.status == "registered"
@@ -72,19 +64,24 @@ def generate_event_certificates(
 
         if not attendees:
             raise HTTPException(
-                status_code=400,
-                detail="No attendance records found for this event."
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No eligible attendees found for this event."
             )
 
-        generated_certificates = []
+        certificates = []
 
         for registration, student in attendees:
 
-            existing_certificate = db.query(Certificate).filter(
-                Certificate.registration_id == registration.id
-            ).first()
+            existing_certificate = (
+                db.query(Certificate)
+                .filter(
+                    Certificate.registration_id == registration.id
+                )
+                .first()
+            )
 
             if existing_certificate:
+                certificates.append(existing_certificate)
                 continue
 
             certificate_number = (
@@ -98,58 +95,81 @@ def generate_event_certificates(
             )
 
             db.add(certificate)
+
+            # Obtain the generated certificate ID.
             db.flush()
 
             certificate.file_url = (
                 f"/api/certificates/{certificate.id}/download"
             )
 
-            generated_certificates.append(certificate)
+            certificates.append(certificate)
 
         db.commit()
 
-        for certificate in generated_certificates:
+        for certificate in certificates:
             db.refresh(certificate)
 
-        return generated_certificates
+        return certificates
 
     except HTTPException:
         db.rollback()
         raise
 
+    except IntegrityError:
+        db.rollback()
+
+        # Another simultaneous request may have created the certificates.
+        existing_certificates = (
+            db.query(Certificate)
+            .join(Registration)
+            .filter(Registration.event_id == event_id)
+            .all()
+        )
+
+        if existing_certificates:
+            return existing_certificates
+
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Certificate generation conflict. Please try again."
+        )
+
     except SQLAlchemyError:
         db.rollback()
+        logger.exception("Certificate generation failed for event %s", event_id)
+
         raise HTTPException(
-            status_code=500,
-            detail="Certificate generation failed due to a database error."
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not generate certificates."
         )
 
 
-# GET ALL CERTIFICATES FOR A PARTICULAR EVENT
-@router.get("/events/{event_id}")
+# --------------------------------------------------
+# GET ALL CERTIFICATES FOR AN EVENT
+# --------------------------------------------------
+
+@router.get(
+    "/events/{event_id}",
+    response_model=list[dict]
+)
 def get_event_certificates(
     event_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(
-        require_role("admin", "faculty")
-    )
+    current_user: User = Depends(require_role("admin", "faculty"))
 ):
-    event = db.query(Event).filter(
-        Event.id == event_id
-    ).first()
 
-    if event is None:
+    event = db.query(Event).filter(Event.id == event_id).first()
+
+    if not event:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Event not found."
         )
 
-    if (
-        current_user.role == "faculty"
-        and event.created_by != current_user.id
-    ):
+    if current_user.role == "faculty" and event.created_by != current_user.id:
         raise HTTPException(
-            status_code=403,
+            status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only view certificates for your own events."
         )
 
@@ -159,13 +179,8 @@ def get_event_certificates(
             Registration,
             Certificate.registration_id == Registration.id
         )
-        .join(
-            User,
-            Registration.user_id == User.id
-        )
-        .filter(
-            Registration.event_id == event_id
-        )
+        .join(User, User.id == Registration.user_id)
+        .filter(Registration.event_id == event_id)
         .order_by(Certificate.issued_at.desc())
         .all()
     )
@@ -173,41 +188,38 @@ def get_event_certificates(
     return [
         {
             "id": certificate.id,
+            "registration_id": registration.id,
             "certificate_number": certificate.certificate_number,
+            "file_url": certificate.file_url,
+            "issued_at": certificate.issued_at,
             "student_name": student.name,
             "student_email": student.email,
-            "event_id": event.id,
-            "event_title": event.title,
-            "issued_at": (
-                certificate.issued_at.isoformat()
-                if certificate.issued_at
-                else None
-            )
+            "event_name": event.title
         }
         for certificate, registration, student in results
     ]
 
 
-# GET CERTIFICATES OF LOGGED-IN STUDENT
+# --------------------------------------------------
+# GET LOGGED-IN STUDENT CERTIFICATES
+# --------------------------------------------------
+
 @router.get(
     "/my",
     response_model=list[CertificateResponse]
 )
 def get_my_certificates(
     db: Session = Depends(get_db),
-    current_user: User = Depends(
-        require_role("student")
-    )
+    current_user: User = Depends(require_role("student"))
 ):
+
     certificates = (
         db.query(Certificate)
         .join(
             Registration,
             Certificate.registration_id == Registration.id
         )
-        .filter(
-            Registration.user_id == current_user.id
-        )
+        .filter(Registration.user_id == current_user.id)
         .order_by(Certificate.issued_at.desc())
         .all()
     )
@@ -215,36 +227,34 @@ def get_my_certificates(
     return certificates
 
 
+# --------------------------------------------------
 # DOWNLOAD CERTIFICATE PDF
+# --------------------------------------------------
+
 @router.get("/{certificate_id}/download")
 def download_certificate(
     certificate_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(
-        require_role("student", "faculty", "admin")
+        require_role("admin", "faculty", "student")
     )
 ):
+
     result = (
         db.query(Certificate, Registration, Event, User)
         .join(
             Registration,
             Certificate.registration_id == Registration.id
         )
-        .join(
-            Event,
-            Registration.event_id == Event.id
-        )
-        .join(
-            User,
-            Registration.user_id == User.id
-        )
+        .join(Event, Event.id == Registration.event_id)
+        .join(User, User.id == Registration.user_id)
         .filter(Certificate.id == certificate_id)
         .first()
     )
 
-    if result is None:
+    if not result:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Certificate not found."
         )
 
@@ -255,7 +265,7 @@ def download_certificate(
         and registration.user_id != current_user.id
     ):
         raise HTTPException(
-            status_code=403,
+            status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only download your own certificates."
         )
 
@@ -264,54 +274,83 @@ def download_certificate(
         and event.created_by != current_user.id
     ):
         raise HTTPException(
-            status_code=403,
+            status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only download certificates for your own events."
         )
 
-    event_date = event.event_date.strftime("%d %B %Y")
+    try:
+        pdf_buffer = generate_certificate_pdf(
+            student_name=student.name,
+            event_name=event.title,
+            certificate_number=certificate.certificate_number,
+            event_date=event.event_date,
+            issued_date=certificate.issued_at
+        )
 
-    issued_date = (
-        certificate.issued_at.strftime("%d %B %Y")
-        if certificate.issued_at
-        else "Not available"
-    )
+        if isinstance(pdf_buffer, bytes):
+            pdf_buffer = BytesIO(pdf_buffer)
 
-    pdf_buffer = generate_certificate_pdf(
-        student_name=student.name,
-        event_name=event.title,
-        certificate_number=certificate.certificate_number,
-        event_date=event_date,
-        issued_date=issued_date
-    )
+        pdf_buffer.seek(0)
 
-    filename = f"{certificate.certificate_number}.pdf"
+        return StreamingResponse(
+            pdf_buffer,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="{certificate.certificate_number}.pdf"'
+                )
+            }
+        )
 
-    return StreamingResponse(
-        pdf_buffer,
-        media_type="application/pdf",
-        headers={
-            "Content-Disposition": f'attachment; filename="{filename}"'
-        }
-    )
+    except Exception:
+        logger.exception(
+            "Certificate PDF generation failed for certificate %s",
+            certificate_id
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not generate certificate PDF."
+        )
 
 
-# DELETE CERTIFICATE (ADMIN ONLY)
+# --------------------------------------------------
+# DELETE CERTIFICATE
+# --------------------------------------------------
+
 @router.delete("/{certificate_id}")
 def delete_certificate(
     certificate_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(
-        require_role("admin")
-    )
+    current_user: User = Depends(require_role("admin", "faculty"))
 ):
-    certificate = db.query(Certificate).filter(
-        Certificate.id == certificate_id
-    ).first()
 
-    if certificate is None:
+    result = (
+        db.query(Certificate, Registration, Event)
+        .join(
+            Registration,
+            Certificate.registration_id == Registration.id
+        )
+        .join(Event, Event.id == Registration.event_id)
+        .filter(Certificate.id == certificate_id)
+        .first()
+    )
+
+    if not result:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail="Certificate not found."
+        )
+
+    certificate, registration, event = result
+
+    if (
+        current_user.role == "faculty"
+        and event.created_by != current_user.id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only delete certificates for your own events."
         )
 
     try:
@@ -319,14 +358,17 @@ def delete_certificate(
         db.commit()
 
         return {
-            "success": True,
             "message": "Certificate deleted successfully."
         }
 
     except SQLAlchemyError:
         db.rollback()
+        logger.exception(
+            "Certificate deletion failed for certificate %s",
+            certificate_id
+        )
 
         raise HTTPException(
-            status_code=500,
-            detail="Unable to delete certificate."
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not delete certificate."
         )

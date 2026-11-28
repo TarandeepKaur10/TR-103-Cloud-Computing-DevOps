@@ -1,105 +1,313 @@
 
 import { useEffect, useRef, useState } from 'react'
-import { Html5QrcodeScanner } from 'html5-qrcode'
+import { Html5Qrcode } from 'html5-qrcode'
 import { Link, useNavigate } from 'react-router-dom'
 
-const API_BASE_URL = 'http://127.0.0.1:8000/api'
+const API_BASE_URL = '/api'
 
 export default function QRScanner() {
-  const [scanActive, setScanActive] = useState(true)
+  const scannerRef = useRef(null)
+  const processingRef = useRef(false)
+  const fileInputRef = useRef(null)
+  const cameraStartPromiseRef = useRef(null)
+  const lifecycleRef = useRef(Promise.resolve())
+
+  const [cameraActive, setCameraActive] = useState(false)
   const [processing, setProcessing] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
-  const processingRef = useRef(false)
+  const [cameraError, setCameraError] = useState('')
+
   const navigate = useNavigate()
 
+  // Initialize scanner safely
   useEffect(() => {
-    if (!scanActive) return
+    let cancelled = false
+    let scanner = null
 
-    const scanner = new Html5QrcodeScanner(
-      'eventsphere-qr-reader',
-      {
-        fps: 10,
-        qrbox: { width: 250, height: 250 },
-        rememberLastUsedCamera: true,
-      },
-      false
-    )
+    const initialize = async () => {
+      // Wait for any previous scanner to finish cleanup
+      await lifecycleRef.current
 
-    const onScanSuccess = async (decodedText) => {
-      if (processingRef.current) return
+      if (cancelled) return
 
-      processingRef.current = true
-      setProcessing(true)
-      setError('')
-      setResult(null)
-      setScanActive(false)
+      const reader = document.getElementById(
+        'eventsphere-qr-reader'
+      )
+
+      if (!reader) return
+
+      scanner = new Html5Qrcode('eventsphere-qr-reader')
+      scannerRef.current = scanner
+
+      const startPromise = scanner.start(
+        { facingMode: 'environment' },
+        {
+          fps: 10,
+          qrbox: { width: 250, height: 250 },
+          aspectRatio: 1,
+        },
+        (decodedText) => {
+          handleDecodedQR(decodedText)
+        },
+        () => {}
+      )
+
+      cameraStartPromiseRef.current = startPromise
 
       try {
-        const token = localStorage.getItem('eventsphere_token')
+        await startPromise
 
-        if (!token) {
-          throw new Error('Please log in as Admin or Faculty first.')
+        if (cancelled) {
+          if (scanner.isScanning) {
+            await scanner.stop()
+          }
+
+          scanner.clear()
+
+          if (scannerRef.current === scanner) {
+            scannerRef.current = null
+          }
+
+          return
         }
 
-        const response = await fetch(
-          `${API_BASE_URL}/attendance/scan`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              qr_token: decodedText.trim(),
-            }),
-          }
-        )
-
-        const data = await response.json()
-
-        if (!response.ok) {
-          throw new Error(
-            data.detail || 'Unable to mark attendance.'
+        setCameraActive(true)
+      } catch (err) {
+        if (!cancelled) {
+          setCameraActive(false)
+          setCameraError(
+            'Unable to access the camera. Please allow camera permission or upload a QR image.'
           )
         }
 
-        setResult(data)
-      } catch (err) {
-        setError(err.message || 'Something went wrong.')
+        console.error('Camera initialization:', err)
       } finally {
-        setProcessing(false)
+        if (cameraStartPromiseRef.current === startPromise) {
+          cameraStartPromiseRef.current = null
+        }
       }
     }
 
-    scanner.render(onScanSuccess, () => {})
+    initialize()
 
     return () => {
-      scanner.clear().catch(() => {})
-    }
-  }, [scanActive])
+      cancelled = true
 
-  const startScanningAgain = () => {
-    processingRef.current = false
-    setResult(null)
+      const cleanup = async () => {
+        try {
+          // Wait for camera startup to finish
+          if (cameraStartPromiseRef.current) {
+            await cameraStartPromiseRef.current.catch(() => {})
+          }
+
+          if (scanner?.isScanning) {
+            await scanner.stop()
+          }
+
+          if (scanner) {
+            scanner.clear()
+          }
+
+          if (scannerRef.current === scanner) {
+            scannerRef.current = null
+          }
+        } catch (err) {
+          console.warn('Scanner cleanup:', err)
+        }
+      }
+
+      // Serialize cleanup and the next initialization
+      lifecycleRef.current = lifecycleRef.current.then(cleanup)
+    }
+  }, [])
+
+  // Start camera manually
+  const startCamera = async () => {
+    const scanner = scannerRef.current
+
+    if (!scanner || scanner.isScanning || processingRef.current) {
+      return
+    }
+
+    setCameraError('')
     setError('')
-    setScanActive(true)
+
+    const startPromise = scanner.start(
+      { facingMode: 'environment' },
+      {
+        fps: 10,
+        qrbox: { width: 250, height: 250 },
+        aspectRatio: 1,
+      },
+      (decodedText) => {
+        handleDecodedQR(decodedText)
+      },
+      () => {}
+    )
+
+    cameraStartPromiseRef.current = startPromise
+
+    try {
+      await startPromise
+      setCameraActive(true)
+    } catch (err) {
+      setCameraActive(false)
+      setCameraError(
+        'Unable to access the camera. Please check camera permission.'
+      )
+      console.error('Camera start:', err)
+    } finally {
+      if (cameraStartPromiseRef.current === startPromise) {
+        cameraStartPromiseRef.current = null
+      }
+    }
   }
 
-  const logout = () => {
+  // Stop camera safely
+  const stopCamera = async () => {
+    const scanner = scannerRef.current
+
+    if (cameraStartPromiseRef.current) {
+      await cameraStartPromiseRef.current.catch(() => {})
+    }
+
+    if (scanner?.isScanning) {
+      try {
+        await scanner.stop()
+      } catch (err) {
+        console.warn('Camera stop:', err)
+      }
+    }
+
+    setCameraActive(false)
+  }
+
+  // Decode QR and mark attendance
+  const handleDecodedQR = async (decodedText) => {
+    if (processingRef.current) return
+
+    processingRef.current = true
+    setProcessing(true)
+    setError('')
+    setResult(null)
+
+    try {
+      await stopCamera()
+
+      const token = localStorage.getItem('eventsphere_token')
+
+      if (!token) {
+        throw new Error(
+          'Please log in as Admin or Faculty first.'
+        )
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/attendance/scan`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            qr_token: decodedText.trim(),
+          }),
+        }
+      )
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail || 'Unable to mark attendance.'
+        )
+      }
+
+      setResult(data)
+    } catch (err) {
+      setError(err.message || 'Something went wrong.')
+    } finally {
+      setProcessing(false)
+      processingRef.current = false
+    }
+  }
+
+  // Upload and scan QR image
+  const handleImageUpload = async (event) => {
+    const file = event.target.files?.[0]
+
+    if (!file) return
+
+    setError('')
+    setResult(null)
+    setCameraError('')
+
+    try {
+      await stopCamera()
+
+      const scanner = scannerRef.current
+
+      if (!scanner) {
+        throw new Error(
+          'Scanner is not initialized. Please refresh the page.'
+        )
+      }
+
+      // Decode image separately from attendance API
+      let decodedText
+
+      try {
+        decodedText = await scanner.scanFile(file, true)
+      } catch (decodeError) {
+        console.error('QR image decoding:', decodeError)
+
+        throw new Error(
+          'QR code not detected. Please upload a clear, complete QR image.'
+        )
+      }
+
+      // Submit decoded token to backend
+      await handleDecodedQR(decodedText)
+    } catch (err) {
+      setError(err.message || 'Unable to scan this image.')
+    } finally {
+      event.target.value = ''
+    }
+  }
+
+  // Scan again
+  const scanAgain = async () => {
+    setResult(null)
+    setError('')
+    setCameraError('')
+
+    await startCamera()
+  }
+
+  // Logout
+  const logout = async () => {
+    await stopCamera()
+
     localStorage.removeItem('eventsphere_token')
     localStorage.removeItem('eventsphere_user')
+
     navigate('/auth')
   }
 
   return (
     <div style={styles.page}>
       <nav style={styles.nav}>
-        <Link to="/" style={styles.brand}>CAMPORA</Link>
+        <Link to="/" style={styles.brand}>
+          CAMPORA
+        </Link>
+
         <div style={styles.navActions}>
           <Link to="/manage-events" style={styles.link}>
             Manage Events
           </Link>
+
           <button onClick={logout} style={styles.logout}>
             Logout
           </button>
@@ -108,18 +316,33 @@ export default function QRScanner() {
 
       <main style={styles.main}>
         <div style={styles.heading}>
-          <span style={styles.eyebrow}>EVENT MANAGEMENT</span>
-          <h1 style={styles.title}>QR Attendance Scanner</h1>
+          <span style={styles.eyebrow}>
+            EVENT MANAGEMENT
+          </span>
+
+          <h1 style={styles.title}>
+            QR Attendance Scanner
+          </h1>
+
           <p style={styles.subtitle}>
             Scan student QR passes to mark their event attendance.
           </p>
         </div>
 
         <section style={styles.card}>
-          <h2 style={styles.cardTitle}>Scan Student QR Pass</h2>
+          <h2 style={styles.cardTitle}>
+            Scan Student QR Pass
+          </h2>
 
-          {scanActive && (
-            <div id="eventsphere-qr-reader" style={styles.reader} />
+          <div
+            id="eventsphere-qr-reader"
+            style={styles.reader}
+          />
+
+          {cameraError && (
+            <div style={styles.error}>
+              {cameraError}
+            </div>
           )}
 
           {processing && (
@@ -132,7 +355,10 @@ export default function QRScanner() {
             <div style={styles.success}>
               <h3>✓ Attendance marked successfully!</h3>
               <p>The student's attendance has been saved.</p>
-              {result.id && <p>Attendance ID: {result.id}</p>}
+
+              {result.id && (
+                <p>Attendance ID: {result.id}</p>
+              )}
             </div>
           )}
 
@@ -143,18 +369,47 @@ export default function QRScanner() {
             </div>
           )}
 
-          {!scanActive && !processing && (
+          <div style={styles.actions}>
+            {cameraActive && !processing && (
+              <button
+                onClick={stopCamera}
+                style={styles.secondaryButton}
+              >
+                Stop Camera
+              </button>
+            )}
+
+            {!cameraActive && !processing && (
+              <button
+                onClick={scanAgain}
+                style={styles.button}
+              >
+                {result || error || cameraError
+                  ? 'Scan Again'
+                  : 'Start Camera'}
+              </button>
+            )}
+
             <button
-              onClick={startScanningAgain}
-              style={styles.button}
+              onClick={() => fileInputRef.current?.click()}
+              disabled={processing}
+              style={styles.secondaryButton}
             >
-              Scan Another QR Code
+              Upload QR Image
             </button>
-          )}
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={handleImageUpload}
+              style={{ display: 'none' }}
+            />
+          </div>
 
           <p style={styles.note}>
             Allow camera access when your browser asks for permission.
-            Use a phone or webcam to scan a student's downloaded QR pass.
+            You can also upload a student's downloaded QR pass.
           </p>
         </section>
 
@@ -242,6 +497,7 @@ const styles = {
     borderRadius: '12px',
     padding: '12px',
     overflow: 'hidden',
+    minHeight: '100px',
   },
   message: {
     padding: '18px',
@@ -262,13 +518,28 @@ const styles = {
     borderRadius: '12px',
     marginTop: '18px',
   },
-  button: {
-    width: '100%',
+  actions: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '12px',
     marginTop: '20px',
+  },
+  button: {
+    flex: 1,
     padding: '14px',
     background: '#6555dc',
     color: '#ffffff',
     border: 'none',
+    borderRadius: '9px',
+    fontWeight: '700',
+    cursor: 'pointer',
+  },
+  secondaryButton: {
+    flex: 1,
+    padding: '14px',
+    background: '#202b40',
+    color: '#ffffff',
+    border: '1px solid #384966',
     borderRadius: '9px',
     fontWeight: '700',
     cursor: 'pointer',

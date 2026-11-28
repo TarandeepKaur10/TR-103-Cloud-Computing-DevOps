@@ -1,5 +1,5 @@
 
-const API_BASE_URL = 'http://127.0.0.1:8000/api'
+const API_BASE_URL = '/api'
 
 // Fetch all published events
 export async function getEvents() {
@@ -126,6 +126,20 @@ export async function deleteGalleryImage(imageId, token) {
 
   if (!response.ok) {
     throw new Error(data.detail || 'Unable to delete gallery image.')
+  }
+
+  return data
+}
+
+
+// Fetch all campus clubs
+export async function getClubs() {
+  const response = await fetch(`${API_BASE_URL}/clubs/`)
+
+  const data = await response.json()
+
+  if (!response.ok) {
+    throw new Error(data.detail || 'Unable to fetch campus clubs.')
   }
 
   return data

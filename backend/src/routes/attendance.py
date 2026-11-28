@@ -3,19 +3,19 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from pydantic import BaseModel
 
 from src.database import get_db
 from src.models.attendance import Attendance
 from src.models.registration import Registration
 from src.models.user import User
-from src.schemas.attendance import AttendanceResponse
-from pydantic import BaseModel
-from src.services.auth import require_role
-
 from src.models.event import Event
-from src.schemas.attendance import AttendanceReportResponse
+from src.schemas.attendance import (
+    AttendanceResponse,
+    AttendanceReportResponse
+)
+from src.services.auth import require_role
 
 
 router = APIRouter(
@@ -28,7 +28,11 @@ class AttendanceScanRequest(BaseModel):
     qr_token: UUID
 
 
-@router.post("/scan", response_model=AttendanceResponse, status_code=201)
+@router.post(
+    "/scan",
+    response_model=AttendanceResponse,
+    status_code=201
+)
 def scan_qr_code(
     scan_data: AttendanceScanRequest,
     db: Session = Depends(get_db),
@@ -36,11 +40,13 @@ def scan_qr_code(
         require_role("admin", "faculty", "coordinator")
     )
 ):
-
-    # Find registration using the QR token
-    registration = db.query(Registration).filter(
-        Registration.qr_token == scan_data.qr_token
-    ).first()
+    # Find and lock registration to prevent simultaneous duplicate scans
+    registration = (
+        db.query(Registration)
+        .filter(Registration.qr_token == scan_data.qr_token)
+        .with_for_update()
+        .first()
+    )
 
     if not registration:
         raise HTTPException(
@@ -53,6 +59,27 @@ def scan_qr_code(
         raise HTTPException(
             status_code=400,
             detail="This registration has been cancelled."
+        )
+
+    # Get the event associated with this registration
+    event = db.query(Event).filter(
+        Event.id == registration.event_id
+    ).first()
+
+    if not event:
+        raise HTTPException(
+            status_code=404,
+            detail="Event not found."
+        )
+
+    # Faculty can scan QR passes only for their own events
+    if (
+        current_user.role == "faculty"
+        and event.created_by != current_user.id
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="You can only scan attendance for your own events."
         )
 
     # Check whether attendance is already marked
@@ -97,7 +124,10 @@ def scan_qr_code(
     return new_attendance
 
 
-@router.get("/events/{event_id}", response_model=list[AttendanceReportResponse])
+@router.get(
+    "/events/{event_id}",
+    response_model=list[AttendanceReportResponse]
+)
 def get_event_attendance(
     event_id: int,
     db: Session = Depends(get_db),
@@ -105,9 +135,10 @@ def get_event_attendance(
         require_role("admin", "faculty", "coordinator")
     )
 ):
-
     # Check whether the event exists
-    event = db.query(Event).filter(Event.id == event_id).first()
+    event = db.query(Event).filter(
+        Event.id == event_id
+    ).first()
 
     if not event:
         raise HTTPException(
@@ -116,13 +147,16 @@ def get_event_attendance(
         )
 
     # Faculty can view attendance only for their own events
-    if current_user.role == "faculty" and event.created_by != current_user.id:
+    if (
+        current_user.role == "faculty"
+        and event.created_by != current_user.id
+    ):
         raise HTTPException(
             status_code=403,
             detail="You can only view attendance for your own events."
         )
 
-    # Join attendance, registrations and users
+    # Generate attendance report
     report = (
         db.query(
             Attendance.id.label("attendance_id"),
@@ -147,8 +181,6 @@ def get_event_attendance(
     )
 
     return [
-        AttendanceReportResponse.model_validate(
-            row._mapping
-        )
+        AttendanceReportResponse.model_validate(row._mapping)
         for row in report
     ]

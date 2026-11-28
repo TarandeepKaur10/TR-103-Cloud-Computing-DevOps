@@ -3,7 +3,7 @@ import Auth from './pages/Auth'
 import { Link, Routes, Route } from 'react-router-dom'
 import EventDetails from './pages/EventDetails'
 import { useEffect, useState } from 'react'
-import { getEvents } from './services/api'
+import { getEvents, getClubs } from './services/api'
 import './App.css'
 import Dashboard from './pages/Dashboard'
 import ManageEvents from './pages/ManageEvents'
@@ -26,6 +26,10 @@ function HomePage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  const [clubs, setClubs] = useState([])
+  const [clubsLoading, setClubsLoading] = useState(true)
+  const [clubsError, setClubsError] = useState('')
+
   function handleLogout() {
     localStorage.removeItem('eventsphere_token')
     localStorage.removeItem('eventsphere_user')
@@ -44,7 +48,19 @@ function HomePage() {
       }
     }
 
+    async function fetchClubs() {
+      try {
+        const data = await getClubs()
+        setClubs(Array.isArray(data) ? data : [])
+      } catch (err) {
+        setClubsError(err.message)
+      } finally {
+        setClubsLoading(false)
+      }
+    }
+
     fetchEvents()
+    fetchClubs()
   }, [])
 
   return (
@@ -53,11 +69,9 @@ function HomePage() {
       {/* NAVIGATION */}
       <header className="navbar">
         <a href="#home" className="brand">
-  <span className="brand-icon">C</span>
-  <span>
-    CAMPORA
-  </span>
-</a>
+          <span className="brand-icon">C</span>
+          <span>CAMPORA</span>
+        </a>
 
         <button
           className="menu-toggle"
@@ -74,61 +88,61 @@ function HomePage() {
           <a href="#clubs" onClick={() => setMenuOpen(false)}>Clubs</a>
 
           <Link to="/gallery" onClick={() => setMenuOpen(false)}>
-          Gallery
+            Gallery
           </Link>
         </nav>
 
-        
-<div className="nav-actions">
-  {currentUser ? (
-    <div className="user-actions">
-      <span className="user-greeting">
-        Hello, {currentUser.role === 'admin' ? 'CAMPORA Admin' : currentUser.name}!
-      </span>
+        <div className="nav-actions">
+          {currentUser ? (
+            <div className="user-actions">
+              <span className="user-greeting">
+                Hello, {currentUser.role === 'admin'
+                  ? 'CAMPORA Admin'
+                  : currentUser.name}!
+              </span>
 
-      {currentUser.role === 'student' && (
-        <Link to="/dashboard" className="login-link">
-          My Dashboard
-        </Link>
-      )}
+              {currentUser.role === 'student' && (
+                <Link to="/dashboard" className="login-link">
+                  My Dashboard
+                </Link>
+              )}
 
-      {(currentUser.role === 'admin' ||
-        currentUser.role === 'faculty') && (
-        <>
-          <Link to="/manage-events" className="login-link">
-            Manage Events
-          </Link>
+              {(currentUser.role === 'admin' ||
+                currentUser.role === 'faculty') && (
+                <>
+                  <Link to="/manage-events" className="login-link">
+                    Manage Events
+                  </Link>
 
-          <Link to="/qr-scanner" className="login-link">
-            QR Scanner
-          </Link>
+                  <Link to="/qr-scanner" className="login-link">
+                    QR Scanner
+                  </Link>
 
-          <Link to="/attendance-report" className="login-link">
-            Attendance
-          </Link>
-        </>
-      )}
+                  <Link to="/attendance-report" className="login-link">
+                    Attendance
+                  </Link>
+                </>
+              )}
 
-      <button
-        className="logout-button"
-        onClick={handleLogout}
-      >
-        Log out
-      </button>
-    </div>
-  ) : (
-    <>
-      <Link to="/auth" className="login-link">
-        Log in
-      </Link>
+              <button
+                className="logout-button"
+                onClick={handleLogout}
+              >
+                Log out
+              </button>
+            </div>
+          ) : (
+            <>
+              <Link to="/auth" className="login-link">
+                Log in
+              </Link>
 
-      <Link to="/auth" className="nav-button">
-        Get started <span>↗</span>
-      </Link>
-    </>
-  )}
-</div>
-
+              <Link to="/auth" className="nav-button">
+                Get started <span>↗</span>
+              </Link>
+            </>
+          )}
+        </div>
       </header>
 
       <main>
@@ -187,10 +201,10 @@ function HomePage() {
               <div className="art-circle circle-two"></div>
 
               <div className="art-center">
-  <span className="art-star">✳</span>
-  <strong>CAMPORA</strong>
-  <small>WHERE CAMPUS LIFE COMES TOGETHER</small>
-</div>
+                <span className="art-star">✳</span>
+                <strong>CAMPORA</strong>
+                <small>WHERE CAMPUS LIFE COMES TOGETHER</small>
+              </div>
 
               <span className="art-spark spark-one">✦</span>
               <span className="art-spark spark-two">✧</span>
@@ -382,28 +396,64 @@ function HomePage() {
           </div>
         </section>
 
-        {/* CLUBS SECTION */}
+
+
+        {/* DYNAMIC CLUBS SECTION */}
         <section className="clubs-section" id="clubs">
           <div className="clubs-heading">
             <span className="eyebrow">FIND YOUR COMMUNITY</span>
 
             <h2>
-              There's a place <span>for everyone.</span>
+              Find your people. <span>Find your place.</span>
             </h2>
 
             <p>
-              Discover communities, explore interests and meet like-minded people.
+              Great experiences begin with great communities.
+              Explore the clubs that bring campus interests to life.
             </p>
           </div>
 
-          <div className="club-tags">
-            <span>✦ Technical Clubs</span>
-            <span>♫ Cultural Societies</span>
-            <span>◇ Sports Communities</span>
-            <span>◎ Creative Groups</span>
-            <span>⌘ Innovation Hubs</span>
-          </div>
+          {clubsLoading ? (
+            <p className="events-message">Loading campus clubs...</p>
+          ) : clubsError ? (
+            <p className="events-message error-message">{clubsError}</p>
+          ) : clubs.length === 0 ? (
+            <p className="events-message">
+              No clubs have been added yet. Check back soon!
+            </p>
+          ) : (
+            <div className="clubs-grid">
+              {clubs.map((club, index) => (
+                <article className="club-card" key={club.id}>
+                  <div className="club-card-top">
+                    <div className={`club-icon club-icon-${index % 2}`}>
+                      {club.name?.charAt(0).toUpperCase() || 'C'}
+                    </div>
+
+                    <span className="club-label">
+                      CAMPUS COMMUNITY
+                    </span>
+                  </div>
+
+                  <div className="club-card-content">
+                    <h3>{club.name}</h3>
+
+                    <p>
+                      {club.description ||
+                        'Be part of this campus community and explore new opportunities.'}
+                    </p>
+                  </div>
+
+                  <div className="club-card-bottom">
+                    <span>Discover your community</span>
+                    <span className="club-arrow">↗</span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </section>
+
 
         {/* CALL TO ACTION */}
         <section className="cta-section" id="register">
@@ -431,11 +481,9 @@ function HomePage() {
       {/* FOOTER */}
       <footer className="footer">
         <a href="#home" className="brand footer-brand">
-  <span className="brand-icon">C</span>
-  <span>
-    CAMPORA
-  </span>
-</a>
+          <span className="brand-icon">C</span>
+          <span>CAMPORA</span>
+        </a>
 
         <p>One Campus. Every Event. Every Memory.</p>
 

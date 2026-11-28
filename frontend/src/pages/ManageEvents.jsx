@@ -8,23 +8,24 @@ import {
 } from '../services/api'
 import '../App.css'
 
-const API_BASE_URL = 'http://127.0.0.1:8000/api'
+const API_BASE_URL = '/api'
 
 function ManageEvents() {
   const navigate = useNavigate()
 
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(true)
-  const [dashboardStats, setDashboardStats] = useState({
-  total_events: 0,
-  published_events: 0,
-  draft_events: 0,
-  total_registrations: 0,
-  total_certificates: 0,
-  total_attendance: 0,
-})
 
-const [statsLoading, setStatsLoading] = useState(true)
+  const [dashboardStats, setDashboardStats] = useState({
+    total_events: 0,
+    published_events: 0,
+    draft_events: 0,
+    total_registrations: 0,
+    total_certificates: 0,
+    total_attendance: 0,
+  })
+
+  const [statsLoading, setStatsLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
@@ -42,6 +43,18 @@ const [statsLoading, setStatsLoading] = useState(true)
 
   const token = localStorage.getItem('eventsphere_token')
 
+  // CURRENT USER
+  const currentUser = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('eventsphere_user'))
+    } catch {
+      return null
+    }
+  })()
+
+  const isAdmin = currentUser?.role === 'admin'
+
+  // EVENT FORM
   const [form, setForm] = useState({
     title: '',
     description: '',
@@ -53,15 +66,6 @@ const [statsLoading, setStatsLoading] = useState(true)
     capacity: 100,
     registration_deadline: '',
   })
-
-  // CURRENT USER
-  const currentUser = (() => {
-    try {
-      return JSON.parse(localStorage.getItem('eventsphere_user'))
-    } catch {
-      return null
-    }
-  })()
 
   // LOAD MANAGED EVENTS
   async function loadEvents() {
@@ -77,37 +81,44 @@ const [statsLoading, setStatsLoading] = useState(true)
       setLoading(false)
     }
   }
-  
+
   // LOAD ADMIN DASHBOARD STATISTICS
-async function loadDashboardStats() {
-  try {
-    setStatsLoading(true)
-
-    const response = await fetch(
-      `${API_BASE_URL}/dashboard/stats`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    )
-
-    const data = await response.json()
-
-    if (!response.ok) {
-      throw new Error(
-        data.detail || 'Unable to load dashboard statistics.'
-      )
+  async function loadDashboardStats() {
+    // Faculty members must not access admin-only statistics.
+    if (!isAdmin) {
+      setStatsLoading(false)
+      return
     }
 
-    setDashboardStats(data)
-  } catch (err) {
-    setError(err.message)
-  } finally {
-    setStatsLoading(false)
-  }
-}
+    try {
+      setStatsLoading(true)
 
+      const response = await fetch(
+        `${API_BASE_URL}/dashboard/stats`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      )
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(
+          data.detail || 'Unable to load dashboard statistics.'
+        )
+      }
+
+      setDashboardStats(data)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setStatsLoading(false)
+    }
+  }
+
+  // INITIAL PAGE LOAD
   useEffect(() => {
     if (!token) {
       navigate('/auth')
@@ -151,7 +162,9 @@ async function loadDashboardStats() {
 
       await createEvent(eventData, token)
 
-      setMessage('Event created successfully! It is currently a draft.')
+      setMessage(
+        'Event created successfully! It is currently a draft.'
+      )
 
       setForm({
         title: '',
@@ -166,6 +179,7 @@ async function loadDashboardStats() {
       })
 
       setShowForm(false)
+
       await loadEvents()
       await loadDashboardStats()
     } catch (err) {
@@ -185,6 +199,7 @@ async function loadDashboardStats() {
       await publishEvent(eventId, token)
 
       setMessage('Event published successfully!')
+
       await loadEvents()
       await loadDashboardStats()
     } catch (err) {
@@ -261,7 +276,6 @@ async function loadDashboardStats() {
         )
       }
 
-      // Refresh the certificate list
       await handleViewCertificates(eventId)
       await loadDashboardStats()
 
@@ -351,7 +365,6 @@ async function loadDashboardStats() {
         )
       }
 
-      // Refresh the list after deletion
       await handleViewCertificates(eventId)
       await loadDashboardStats()
 
@@ -363,15 +376,6 @@ async function loadDashboardStats() {
       setDeletingCertificateId(null)
     }
   }
-
-  // EVENT STATISTICS
-  const publishedCount = events.filter(
-    event => event.status === 'published'
-  ).length
-
-  const draftCount = events.filter(
-    event => event.status === 'draft'
-  ).length
 
   return (
     <div className="manage-page">
@@ -400,10 +404,10 @@ async function loadDashboardStats() {
           </Link>
 
           <span>
-  {currentUser?.role === 'admin'
-    ? 'CAMPORA Admin'
-    : currentUser?.name || 'Management'}
-</span>
+            {isAdmin
+              ? 'CAMPORA Admin'
+              : currentUser?.name || 'Management'}
+          </span>
 
           <Link to="/" className="manage-home-link">
             View Website ↗
@@ -454,58 +458,60 @@ async function loadDashboardStats() {
           </div>
         )}
 
-        {/* STATISTICS */}
-<section className="manage-stats">
+        {/* ADMIN DASHBOARD STATISTICS */}
+        {isAdmin && (
+          <section className="manage-stats">
 
-  <div className="manage-stat-card">
-    <span>Total Events</span>
-    <strong>
-      {statsLoading ? '...' : dashboardStats.total_events}
-    </strong>
-    <small>Events across CAMPORA</small>
-  </div>
+            <div className="manage-stat-card">
+              <span>Total Events</span>
+              <strong>
+                {statsLoading ? '...' : dashboardStats.total_events}
+              </strong>
+              <small>Events across CAMPORA</small>
+            </div>
 
-  <div className="manage-stat-card">
-    <span>Published</span>
-    <strong>
-      {statsLoading ? '...' : dashboardStats.published_events}
-    </strong>
-    <small>Visible to students</small>
-  </div>
+            <div className="manage-stat-card">
+              <span>Published</span>
+              <strong>
+                {statsLoading ? '...' : dashboardStats.published_events}
+              </strong>
+              <small>Visible to students</small>
+            </div>
 
-  <div className="manage-stat-card">
-    <span>Drafts</span>
-    <strong>
-      {statsLoading ? '...' : dashboardStats.draft_events}
-    </strong>
-    <small>Awaiting publication</small>
-  </div>
+            <div className="manage-stat-card">
+              <span>Drafts</span>
+              <strong>
+                {statsLoading ? '...' : dashboardStats.draft_events}
+              </strong>
+              <small>Awaiting publication</small>
+            </div>
 
-  <div className="manage-stat-card">
-    <span>Registrations</span>
-    <strong>
-      {statsLoading ? '...' : dashboardStats.total_registrations}
-    </strong>
-    <small>Active registrations</small>
-  </div>
+            <div className="manage-stat-card">
+              <span>Registrations</span>
+              <strong>
+                {statsLoading ? '...' : dashboardStats.total_registrations}
+              </strong>
+              <small>Active registrations</small>
+            </div>
 
-  <div className="manage-stat-card">
-    <span>Attendance</span>
-    <strong>
-      {statsLoading ? '...' : dashboardStats.total_attendance}
-    </strong>
-    <small>Successful check-ins</small>
-  </div>
+            <div className="manage-stat-card">
+              <span>Attendance</span>
+              <strong>
+                {statsLoading ? '...' : dashboardStats.total_attendance}
+              </strong>
+              <small>Successful check-ins</small>
+            </div>
 
-  <div className="manage-stat-card">
-    <span>Certificates</span>
-    <strong>
-      {statsLoading ? '...' : dashboardStats.total_certificates}
-    </strong>
-    <small>Certificates issued</small>
-  </div>
+            <div className="manage-stat-card">
+              <span>Certificates</span>
+              <strong>
+                {statsLoading ? '...' : dashboardStats.total_certificates}
+              </strong>
+              <small>Certificates issued</small>
+            </div>
 
-</section>
+          </section>
+        )}
 
         {/* CREATE EVENT FORM */}
         {showForm && (
@@ -673,9 +679,9 @@ async function loadDashboardStats() {
             <button
               className="manage-refresh-button"
               onClick={() => {
-  loadEvents()
-  loadDashboardStats()
-}}
+                loadEvents()
+                loadDashboardStats()
+              }}
               disabled={loading}
             >
               ↻ Refresh
@@ -809,25 +815,24 @@ async function loadDashboardStats() {
                                     : 'Download'}
                                 </button>
 
-                                {currentUser?.role === 'admin' && (
-                                  <button
-                                    className="manage-delete-button"
-                                    onClick={() =>
-                                      handleDeleteCertificate(
-                                        certificate.id,
-                                        event.id
-                                      )
-                                    }
-                                    disabled={
-                                      deletingCertificateId === certificate.id
-                                    }
-                                  >
-                                    {deletingCertificateId === certificate.id
-                                      ? 'Deleting...'
-                                      : 'Delete'}
-                                  </button>
-                                )}
-
+                                {(isAdmin || currentUser?.role === 'faculty') && (
+  <button
+    className="manage-delete-button"
+    onClick={() =>
+      handleDeleteCertificate(
+        certificate.id,
+        event.id
+      )
+    }
+    disabled={
+      deletingCertificateId === certificate.id
+    }
+  >
+    {deletingCertificateId === certificate.id
+      ? 'Deleting...'
+      : 'Delete'}
+  </button>
+)}
                               </div>
 
                             </div>

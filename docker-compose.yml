@@ -1,26 +1,31 @@
-name: eventsphere
+name: campora
+
 services:
-  db:
-    image: postgres:17-alpine
-    container_name: eventsphere-db
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: campora-backend
     restart: unless-stopped
-
-    environment:
-      POSTGRES_DB: eventsphere
-      POSTGRES_USER: eventsphere_user
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-
+    env_file:
+      - ./backend/.env.docker
     ports:
-      - "127.0.0.1:5432:5432"
-
+      - "8000:8000"
     volumes:
-      - eventsphere_pgdata:/var/lib/postgresql/data
+      - ./backend/uploads:/app/uploads
 
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U eventsphere_user -d eventsphere"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: campora-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
 
-volumes:
-  eventsphere_pgdata:
+networks:
+  default:
+    external: true
+    name: eventsphere_default

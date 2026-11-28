@@ -1,7 +1,8 @@
 
+import logging
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -16,6 +17,10 @@ from src.routes.attendance import router as attendance_router
 from src.routes.certificates import router as certificate_router
 from src.routes.gallery import router as gallery_router
 from src.routes.dashboard import router as dashboard_router
+
+
+logger = logging.getLogger(__name__)
+
 
 app = FastAPI(
     title="CAMPORA API",
@@ -48,6 +53,7 @@ app.include_router(certificate_router, prefix="/api")
 app.include_router(gallery_router, prefix="/api")
 app.include_router(dashboard_router, prefix="/api")
 
+
 # Serve uploaded gallery images
 UPLOAD_DIR = Path(__file__).resolve().parent.parent / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -62,7 +68,7 @@ app.mount(
 @app.get("/")
 def home():
     return {
-        "message": "Welcome to EventSphere!"
+        "message": "Welcome to CAMPORA!"
     }
 
 
@@ -70,7 +76,7 @@ def home():
 def health_check():
     return {
         "success": True,
-        "message": "EventSphere Python backend is running!"
+        "message": "CAMPORA Python backend is running!"
     }
 
 
@@ -85,9 +91,10 @@ def database_check():
             "database": database_name
         }
 
-    except Exception as error:
-        return {
-            "success": False,
-            "message": "Database connection failed",
-            "error": str(error)
-        }
+    except Exception:
+        logger.exception("Database connection check failed")
+
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection unavailable."
+        ) from None

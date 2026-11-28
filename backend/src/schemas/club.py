@@ -11,6 +11,13 @@ class ClubCreate(BaseModel):
     faculty_id: int
 
 
+class ClubUpdate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    description: str | None = None
+    department_id: int
+    faculty_id: int
+
+
 class ClubResponse(BaseModel):
     id: int
     name: str

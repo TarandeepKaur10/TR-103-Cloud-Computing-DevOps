@@ -10,7 +10,7 @@ import {
 } from '../services/api'
 import './Gallery.css'
 
-const IMAGE_BASE_URL = 'http://127.0.0.1:8000'
+const IMAGE_BASE_URL = ''
 
 function Gallery() {
   const { eventId } = useParams()

@@ -106,6 +106,18 @@ def register_for_event(
                 detail="You are already registered for this event."
             )
 
+        # Check capacity before allowing re-registration
+        registered_count = db.query(func.count(Registration.id)).filter(
+            Registration.event_id == event_id,
+            Registration.status == "registered"
+        ).scalar()
+
+        if registered_count >= event.capacity:
+            raise HTTPException(
+                status_code=400,
+                detail="Sorry, this event is fully booked."
+            )
+
         # Allow a student to register again after cancellation
         existing_registration.status = "registered"
 
@@ -197,7 +209,7 @@ def download_registration_qr(
         media_type="image/png",
         headers={
             "Content-Disposition": (
-                f"attachment; filename=EventSphere_QR_{registration.id}.png"
+                f"attachment; filename=CAMPORA_QR_{registration.id}.png"
             )
         }
     )
