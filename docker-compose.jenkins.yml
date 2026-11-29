@@ -1,0 +1,31 @@
+﻿name: campora
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: campora-backend
+    restart: unless-stopped
+    env_file:
+      - "D:/CAMPORA/backend/.env.docker"
+    ports:
+      - "8000:8000"
+    volumes:
+      - "D:/CAMPORA/backend/uploads:/app/uploads"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: campora-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+networks:
+  default:
+    external: true
+    name: eventsphere_default
