@@ -181,3 +181,5 @@ CAMPORA demonstrates practical DevOps concepts:
 **Tagline:** Where Campus Life Comes Together.
 **Project Category:** College Event Management Platform
 **Repository:** https://github.com/TarandeepKaur10/TR-103-Cloud-Computing-DevOps.git
+
+Jenkins SCM polling verification.
