@@ -20,6 +20,11 @@ export default function QRScanner() {
 
   const navigate = useNavigate()
 
+  const currentUser = JSON.parse(
+  localStorage.getItem('eventsphere_user') || 'null'
+)
+const isCoordinator = currentUser?.role === 'coordinator'
+
   // Initialize scanner safely
   useEffect(() => {
     let cancelled = false
@@ -199,7 +204,7 @@ export default function QRScanner() {
 
       if (!token) {
         throw new Error(
-          'Please log in as Admin or Faculty first.'
+          'Please log in with an authorized account first.'
         )
       }
 
@@ -304,10 +309,11 @@ export default function QRScanner() {
         </Link>
 
         <div style={styles.navActions}>
-          <Link to="/manage-events" style={styles.link}>
-            Manage Events
-          </Link>
-
+          {!isCoordinator && (
+  <Link to="/manage-events" style={styles.link}>
+    Manage Events
+  </Link>
+)}
           <button onClick={logout} style={styles.logout}>
             Logout
           </button>

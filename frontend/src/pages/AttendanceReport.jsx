@@ -13,13 +13,19 @@ export default function AttendanceReport() {
   const [error, setError] = useState('')
 
   const token = localStorage.getItem('eventsphere_token')
+  const currentUser = JSON.parse(
+  localStorage.getItem('eventsphere_user') || 'null'
+)
+const isCoordinator = currentUser?.role === 'coordinator'
 
   useEffect(() => {
     async function loadEvents() {
       try {
         if (!token) throw new Error('Please log in first.')
 
-        const response = await fetch(`${API_BASE_URL}/events/manage`, {
+        const eventsEndpoint = isCoordinator ? '/events/' : '/events/manage'
+
+        const response = await fetch(`${API_BASE_URL}${eventsEndpoint}`, {
           headers: { Authorization: `Bearer ${token}` },
         })
 

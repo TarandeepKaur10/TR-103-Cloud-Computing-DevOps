@@ -108,22 +108,24 @@ function HomePage() {
               )}
 
               {(currentUser.role === 'admin' ||
-                currentUser.role === 'faculty') && (
-                <>
-                  <Link to="/manage-events" className="login-link">
-                    Manage Events
-                  </Link>
+  currentUser.role === 'faculty' ||
+  currentUser.role === 'coordinator') && (
+  <>
+    {currentUser.role !== 'coordinator' && (
+      <Link to="/manage-events" className="login-link">
+        Manage Events
+      </Link>
+    )}
 
-                  <Link to="/qr-scanner" className="login-link">
-                    QR Scanner
-                  </Link>
+    <Link to="/qr-scanner" className="login-link">
+      QR Scanner
+    </Link>
 
-                  <Link to="/attendance-report" className="login-link">
-                    Attendance
-                  </Link>
-                </>
-              )}
-
+    <Link to="/attendance-report" className="login-link">
+      Attendance
+    </Link>
+  </>
+)}
               <button
                 className="logout-button"
                 onClick={handleLogout}
