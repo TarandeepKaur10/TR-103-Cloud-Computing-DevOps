@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Daily Diary</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Poppins', sans-serif;
+    }
+
+    body {
+      background: 
+        linear-gradient(rgba(255,255,255,0.4), rgba(255,255,255,0.6)),
+        url('bg.jpg') no-repeat center center/cover;
+      color: #111;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    header {
+      width: 100%;
+      text-align: center;
+      padding: 20px 0;
+      background: linear-gradient(90deg, #36d1dc, #5b86e5);
+      border-bottom-left-radius: 30px;
+      border-bottom-right-radius: 30px;
+      position: relative;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    }
+
+    header img {
+      width: 80px;
+      position: absolute;
+      left: 20px;
+      top: 10px;
+      border-radius: 50%;
+      background: white;
+      padding: 5px;
+    }
+
+    header h1 {
+      font-size: 28px;
+      font-weight: 600;
+      color: white;
+      text-shadow: 1px 1px 3px rgba(0,0,0,0.3);
+    }
+
+    .intro {
+      margin-top: 40px;
+      text-align: center;
+      color: #222;
+      line-height: 1.7;
+    }
+
+    .intro h2 {
+      font-style: italic;
+      font-weight: 500;
+      color: #333;
+    }
+
+    .intro h3 {
+      font-style: italic;
+      font-weight: 500;
+      margin-bottom: 10px;
+      color: #333;
+    }
+
+    .intro h1 {
+      font-size: 26px;
+      font-weight: 600;
+      color: #111;
+      margin-bottom: 25px;
+    }
+
+    .buttons {
+      margin-top: 10px;
+      display: flex;
+      justify-content: center;
+      gap: 15px;
+      flex-wrap: wrap;
+    }
+
+    .top-btn {
+      background: linear-gradient(45deg, #00c9a7, #92fe9d);
+      border: none;
+      color: white;
+      padding: 12px 28px;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 500;
+      text-decoration: none;
+      transition: 0.3s;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+    }
+
+    .top-btn:hover {
+      transform: scale(1.05);
+      opacity: 0.9;
+    }
+
+    .day-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+      gap: 15px;
+      margin: 40px auto;
+      width: 90%;
+      max-width: 600px;
+    }
+
+    .day-btn {
+      background: linear-gradient(135deg, #6a11cb, #2575fc);
+      border: none;
+      color: white;
+      padding: 15px 0;
+      border-radius: 14px;
+      font-weight: 500;
+      font-size: 16px;
+      text-decoration: none;
+      text-align: center;
+      transition: 0.3s;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    }
+
+    .day-btn:hover {
+      background: linear-gradient(135deg, #ff416c, #ff4b2b);
+      transform: scale(1.05);
+    }
+
+    footer {
+      margin-top: auto;
+      background: rgba(0, 0, 0, 0.6);
+      width: 100%;
+      text-align: center;
+      padding: 12px;
+      color: white;
+      font-size: 14px;
+      letter-spacing: 0.5px;
+    }
+
+    @media (max-width: 600px) {
+      header h1 {
+        font-size: 22px;
+      }
+      .day-btn {
+        font-size: 14px;
+        padding: 12px 0;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <img src="gne_logo.png" alt="GNDEC Logo">
+    <h1>Prompt Engineering Training(TR-102)</h1>
+  </header>
+
+  <section class="intro">
+    <h2>By Tarandeep Kaur, URN 2302702</h2>
+    <h3>Guru Nanak Dev Engineering College Ludhiana</h3>
+    <h1>4 Week Training at Guru Nanak Dev Engineering College,Ludhiana</h1>
+  </section>
+
+  <div class="buttons">
+    <a href="TR-103 Certificate.pdf" class="top-btn">Training Certificate</a>
+    <a href="CAMPORA – Where Campus Life Comes Together.pdf" class="top-btn">Final Report</a>
+  </div>
+
+  <div class="day-grid">
+    <a href="Day 1.pdf" class="day-btn">Day 1</a>
+    <a href="Day 2.pdf" class="day-btn">Day 2</a>
+    <a href="Day 3.pdf" class="day-btn">Day 3</a>
+    <a href="Day 4.pdf" class="day-btn">Day 4</a>
+    <a href="Day 5.pdf" class="day-btn">Day 5</a>
+    <a href="Day 6.pdf" class="day-btn">Day 6</a>
+    <a href="Day 7.pdf" class="day-btn">Day 7</a>
+    <a href="Day 8.pdf" class="day-btn">Day 8</a>
+    <a href="Day 9.pdf" class="day-btn">Day 9</a>
+    <a href="Day 10.pdf" class="day-btn">Day 10</a>
+    <a href="Day 11.pdf" class="day-btn">Day 11</a>
+    <a href="Day 12.pdf" class="day-btn">Day 12</a>
+    <a href="Day 13.pdf" class="day-btn">Day 13</a>
+    <a href="Day 14.pdf" class="day-btn">Day 14</a>
+    <a href="Day 15.pdf" class="day-btn">Day 15</a>
+    <a href="Day 16.pdf" class="day-btn">Day 16</a>
+    <a href="Day 17.pdf" class="day-btn">Day 17</a>
+    <a href="Day 18.pdf" class="day-btn">Day 18</a>
+    <a href="Day 19.pdf" class="day-btn">Day 19</a>
+    <a href="Day 20.pdf" class="day-btn">Day 20</a>
+  </div>
+
+  <footer>
+    © 2026 | Created by Tarandeep Kaur | CSE(E1) | URN-2302702 | CRN-2315244
+  </footer>
+
+</body>
+</html>
